@@ -1,26 +1,21 @@
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:lychee_payment_sdk_test/SuccesPage.dart';
-import 'package:lychee_payment_sdk_test/api/app/app_repo.dart';
+import 'package:lychee_payment_sdk_test/lychee_payment_result.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class PayWithLycheeScreen extends StatefulWidget {
   final String amount;
   final String storeName;
   final String storeLogo;
-  final String secretKey;
-  final String apiKey;
-  final String deviceUDID;
+  final LycheeSubmit onSubmit;
   const PayWithLycheeScreen(
       {super.key,
       required this.amount,
       required this.storeName,
       required this.storeLogo,
-      required this.secretKey,
-      required this.deviceUDID,
-      required this.apiKey});
+      required this.onSubmit});
 
   @override
   _PayWithLycheeScreenState createState() => _PayWithLycheeScreenState();
@@ -30,6 +25,7 @@ class _PayWithLycheeScreenState extends State<PayWithLycheeScreen> {
   final TextEditingController voucherController = TextEditingController();
   bool isVoucherValid = true;
   bool isTyping = false;
+  bool isPaying = false;
   String? errorText;
 
   @override
@@ -44,32 +40,22 @@ class _PayWithLycheeScreenState extends State<PayWithLycheeScreen> {
     });
   }
 
+  // The SDK never pays by itself: it hands the code to the app, whose server signs the request
+  // and calls Lychee.
   Future<void> _payNow() async {
+    if (isPaying) return;
     _validateVoucher();
-    if (isVoucherValid) {
-      Response? response = await AppRepo.instance().onePayPurchases(
-        voucherController.text,
-        widget.amount,
-        widget.deviceUDID,
-        widget.secretKey,
-        widget.apiKey,
-      );
+    if (!isVoucherValid) return;
 
-      // print(response?.data);
-      // print(response?.statusCode);
-      // print(response?.data['error']);
-
-      if (response?.statusCode != 200) {
-        setState(() {
-          if (response?.data['status'] == "804") {
-            errorText = "Please enter valid code:";
-          } else if (response?.data['status'] == "803") {
-            errorText = "Voucher must match the payment amount";
-          } else {
-            errorText = response?.data['error'] ?? response?.data['message'];
-          }
-        });
-      } else {
+    setState(() {
+      isPaying = true;
+      errorText = null;
+    });
+    try {
+      final result = await widget.onSubmit(voucherController.text.trim());
+      if (!mounted) return;
+      if (result.isPaid) {
+        voucherController.clear();
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -78,12 +64,24 @@ class _PayWithLycheeScreenState extends State<PayWithLycheeScreen> {
             ),
           ),
         );
-
-        isVoucherValid = true;
-        isTyping = false;
-        errorText = "";
-        voucherController.clear();
-        //go to page
+      } else {
+        setState(() {
+          errorText = result.message ?? 'The payment could not be completed.';
+        });
+      }
+    } catch (e) {
+      // No answer is not a refusal: the money may have moved.
+      debugPrint('Lychee payment not confirmed: $e');
+      if (!mounted) return;
+      setState(() {
+        errorText =
+            'We could not confirm the payment. Check with the store before trying again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          isPaying = false;
+        });
       }
     }
   }
@@ -305,6 +303,7 @@ class _PayWithLycheeScreenState extends State<PayWithLycheeScreen> {
                   borderSide: const BorderSide(color: Colors.black),
                 ),
                 errorText: errorText,
+                errorMaxLines: 3,
                 contentPadding: const EdgeInsets.all(16),
               ),
             ),
@@ -323,12 +322,12 @@ class _PayWithLycheeScreenState extends State<PayWithLycheeScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 140, vertical: 16),
                 ),
-                onPressed: voucherController.text.isNotEmpty
+                onPressed: voucherController.text.trim().isNotEmpty && !isPaying
                     ? _payNow
                     : null, // Disable button if no data
-                child: const Text(
-                  'Pay now',
-                  style: TextStyle(
+                child: Text(
+                  isPaying ? 'Paying...' : 'Pay now',
+                  style: const TextStyle(
                     fontFamily: 'SF Pro Text', // Set the font family
                     fontSize: 18.0, // Set the text size
                     fontWeight: FontWeight.w500, // Set the text weight

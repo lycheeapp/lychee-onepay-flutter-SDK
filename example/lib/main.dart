@@ -18,6 +18,15 @@ class PaymentApp extends StatelessWidget {
 class PaymentHomePage extends StatelessWidget {
   const PaymentHomePage({super.key});
 
+  // A real app sends the code to its own server, which signs the request, calls Lychee and
+  // answers. This sample only pretends to.
+  Future<LycheePaymentResult> _payThroughMyServer(String code) async {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    return code == 'ABC123'
+        ? const LycheePaymentResult.paid()
+        : const LycheePaymentResult.refused('Try the sample code ABC123');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -33,9 +42,7 @@ class PaymentHomePage extends StatelessWidget {
                 storeName: 'Mart.ps', //store name
                 storeLogo:
                     'https://s3.us-west-2.amazonaws.com/storetest.lycheeapp.org/laychee.png', //store logo
-                secretKey: 'CnL+y/M/3o+3ba1cD3rlgLbtkGwMJwcigPoXvsIvsEg=',
-                apiKey: 'eb9fd929-f952-48ce-a817-a21b5997ff91',
-                deviceUDID: 'qqqq');
+                onSubmit: _payThroughMyServer);
           },
           child: const Text('Open Payment Dialog'),
         ),
