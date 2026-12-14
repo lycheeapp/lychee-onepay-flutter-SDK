@@ -1,6 +1,6 @@
 name: lychee_payment_sdk_test
 description: Lychee Payment SDK.
-version: 0.0.4+1
+version: 2.0.0
 homepage: https://github.com/nadeemabualarayes/lychee_payment_sdk
 
 environment:
@@ -11,8 +11,6 @@ dependencies:
   flutter:
     sdk: flutter
   plugin_platform_interface: ^2.0.2
-  crypto: ^3.0.0
-  dio: ^5.7.0
   cached_network_image: ^3.2.3
   url_launcher: ^6.0.4
 

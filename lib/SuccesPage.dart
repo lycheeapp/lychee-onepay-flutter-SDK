@@ -29,7 +29,7 @@ class PaymentSuccessScreen extends StatelessWidget {
               Text.rich(
                 textAlign: TextAlign.center,
                 TextSpan(
-                  style: Theme.of(context).textTheme.headline6,
+                  style: Theme.of(context).textTheme.titleLarge,
                   children: [
                     const TextSpan(
                       text: "Your payment of ",

@@ -1,126 +1,81 @@
-# Lychee Payment SDK Documentation
+# Lychee Payment SDK
 
-### Overview
-The Payment SDK allows you to easily integrate payment functionality into your Flutter application using Lychee Payment APIs. This SDK provides a seamless way to process payments and manage transactions with Lychee.
+A payment screen where your customer types a OnePay voucher code. **Your server** does the payment.
 
-### Installation
-1. Add the following dependencies to your `pubspec.yaml` file:
-    ```yaml
-    dependencies:
-      flutter:
-        sdk: flutter
-    crypto: ^3.0.0
-    dio: ^5.7.0
-    cached_network_image: ^3.2.3
-    url_launcher: ^6.0.4
-    ```
+## How it works
 
-2. Import the necessary files into your Dart file:
-    ```dart
-    import 'package:lychee_payment_sdk_test/payment_sdk.dart';
-    ```
-
-### Usage
-You can use the Payment SDK to open a payment screen with the following command:
-
-```dart
-PaymentSDK.PayWithLychee(
-  context: context,
-  amount: '200', // Amount to be paid
-  storeName: 'Your Store', // Name of the store
-  storeLogo: 'https://yourlogo.url', // Store logo URL
-  secretKey: 'your-secret-key', // Secret key for signature
-  apiKey: 'your-api-key', // API key
-  deviceUDID: 'your-device-udid', // Device unique ID
-);
+```
+This screen                   Your server                      Lychee
+    |  onSubmit(code)               |                               |
+    |------------------------------>|  sign, POST /public/one-pay/pay
+    |                               |------------------------------>|
+    |                               |<------------------------------|
+    |   paid / refused              |                               |
+    |<------------------------------|                               |
 ```
 
-### Methods
+The SDK never sees your API key or secret. Keep both on your server: anything inside an app can be read by
+whoever has the app. Ask Lychee for the OnePay merchant API guide (server to server) to write the server part.
 
-#### `PayWithLychee`
-This method navigates to the payment page and opens the payment screen.
+## Installation
 
-##### Parameters:
-- **context**: The `BuildContext` of the screen.
-- **amount**: The total amount to be paid as a `String`.
-- **storeName**: Name of the store as a `String`.
-- **storeLogo**: URL of the store's logo as a `String`.
-- **secretKey**: The secret key used to generate the signature.
-- **apiKey**: The API key to authorize the payment.
-- **deviceUDID**: The unique identifier of the device making the request.
-
-##### Example:
-```dart
-PaymentSDK.PayWithLychee(
-  context: context,
-  amount: '500',
-  storeName: 'Your Store Name',
-  storeLogo: 'https://example.com/logo.png',
-  secretKey: 'your-secret-key',
-  apiKey: 'your-api-key',
-  deviceUDID: 'device-udid'
-);
+```yaml
+dependencies:
+  lychee_payment_sdk_test:
+    git:
+      url: https://github.com/lycheeapp/lychee-onepay-flutter-SDK.git
 ```
 
-### Error Handling
-When performing a payment, the SDK will automatically handle errors and display them in the UI. If a payment fails, an error message will be shown, and the user will be prompted to retry or correct the input.
-
-
-### Payment Success
-Once the payment is successfully completed, the user will be navigated to the success screen (`PaymentSuccessScreen`) showing the amount that was paid. You can customize this screen to display additional information such as the transaction ID.
-
-### Screens in SDK
-1. **PayWithLycheeScreen**: The main screen where users enter their payment details and voucher codes.
-2. **PaymentSuccessScreen**: Displays when a payment is successful.
-
-### Example Application
+## Usage
 
 ```dart
-import 'package:flutter/material.dart';
 import 'package:lychee_payment_sdk_test/payment_sdk.dart';
 
-void main() => runApp(const PaymentApp());
-
-class PaymentApp extends StatelessWidget {
-  const PaymentApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      title: 'Lychee Payment SDK Demo',
-      home: PaymentHomePage(),
+PaymentSDK.PayWithLychee(
+  context: context,
+  amount: '200',                        // shown to the customer
+  storeName: 'Your Store',
+  storeLogo: 'https://example.com/logo.png',
+  onSubmit: (code) async {
+    final response = await http.post(   // your own server
+      Uri.parse('https://your-server.example.com/checkout/lychee-pay'),
+      body: {'orderId': orderId, 'code': code},
     );
-  }
-}
-
-class PaymentHomePage extends StatelessWidget {
-  const PaymentHomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Lychee Payment SDK Demo'),
-      ),
-      body: Center(
-        child: ElevatedButton(
-          onPressed: () {
-            PaymentSDK.PayWithLychee(
-                context: context,
-                amount: '200', //total amount
-                storeName: 'Mart.ps', //store name
-                storeLogo:
-                    'https://img.freepik.com/premium-vector/letter-b-store-logo-design_567423-42.jpg', //store logo
-                secretKey: 'your-secret-key',
-                apiKey: 'your-api-key',
-                deviceUDID: '12345');
-          },
-          child: const Text('Continue Payment'),
-        ),
-      ),
-    );
-  }
-}
+    if (response.statusCode != 200) throw Exception('Payment not confirmed');
+    final body = jsonDecode(response.body);
+    return body['paid'] == true
+        ? const LycheePaymentResult.paid()
+        : LycheePaymentResult.refused(body['message']);
+  },
+);
 ```
 
----
+## Parameters
+
+| Name | |
+|---|---|
+| `context` | The current `BuildContext`. |
+| `amount` | The amount shown, in ILS, as a `String`. |
+| `storeName` | Your store name. |
+| `storeLogo` | URL of your store's logo. |
+| `onSubmit(code)` | Pays through your server and returns a `LycheePaymentResult`. |
+
+| `onSubmit` | The customer sees |
+|---|---|
+| returns `LycheePaymentResult.paid()` | The success screen |
+| returns `LycheePaymentResult.refused(message)` | Your message under the code |
+| throws | The payment could not be confirmed, check with the store |
+
+Throw when you do not know whether the money moved (no answer, or a server error).
+
+## On your server
+
+- **Take the amount from your own order**, never from what the app sends.
+- Answer "paid" only when Lychee answers status `700`.
+- Use one `Idempotency-Key` per order. When you got no answer, or an HTTP 500, send the payment again with the
+  same key, amount and code; it is not charged twice.
+
+## Upgrading from 0.0.x
+
+Remove `secretKey`, `apiKey` and `deviceUDID`, add `onSubmit`, and **ask Lychee for a new API key**: a secret
+that shipped inside an app is no longer secret. Lychee stops accepting the old signature after 30 June 2027.
